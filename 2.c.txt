@@ -1,0 +1,138 @@
+#include <stdio.h>
+ 
+#define MAX 101                 /* max non-zero terms + 1 header row */
+ 
+typedef struct {
+    int row, col, val;
+} Term;
+/* t[0].row = rows, t[0].col = cols, t[0].val = number of non-zero terms
+   t[1..n] = (row, col, value) in row-major order */
+ 
+void readSparse(Term t[], char name)
+{
+    int m, n, k, i, r, c, v, j, dup;
+    printf("\n--- Matrix %c ---\n", name);
+    do {
+        printf("Enter number of rows and columns: ");
+        if (scanf("%d%d", &m, &n) != 2) { while (getchar() != '\n'); m = 0; }
+        if (m <= 0 || n <= 0 || m > 100 || n > 100) printf("Rows and columns must be between 1 and 100.\n");
+    } while (m <= 0 || n <= 0 || m > 100 || n > 100);
+    do {
+        printf("Enter number of non-zero elements (0 to %d): ", (m * n < MAX - 1) ? m * n : MAX - 1);
+        if (scanf("%d", &k) != 1) { while (getchar() != '\n'); k = -1; }
+        if (k < 0 || k > m * n || k > MAX - 1) printf("Invalid count.\n");
+    } while (k < 0 || k > m * n || k > MAX - 1);
+ 
+    t[0].row = m; t[0].col = n; t[0].val = 0;
+    if (k > 0) printf("Enter each element as: row col value (indices start at 0)\n");
+    for (i = 1; i <= k; ) {
+        printf("Element %d: ", i);
+        if (scanf("%d%d%d", &r, &c, &v) != 3) { while (getchar() != '\n'); printf("Enter three integers.\n"); continue; }
+        if (r < 0 || r >= m || c < 0 || c >= n) { printf("Index out of range! Row 0-%d, Col 0-%d.\n", m - 1, n - 1); continue; }
+        if (v == 0) { printf("Value 0 is not stored in a sparse matrix. Re-enter.\n"); continue; }
+        dup = 0;
+        for (j = 1; j <= t[0].val; j++)
+            if (t[j].row == r && t[j].col == c) dup = 1;
+        if (dup) { printf("Position (%d,%d) already entered. Re-enter.\n", r, c); continue; }
+        /* insert in row-major sorted position */
+        j = t[0].val;
+        while (j >= 1 && (t[j].row > r || (t[j].row == r && t[j].col > c))) {
+            t[j + 1] = t[j];
+            j--;
+        }
+        t[j + 1].row = r; t[j + 1].col = c; t[j + 1].val = v;
+        t[0].val++;
+        i++;
+    }
+}
+ 
+void displayTriplet(Term t[], const char *title)
+{
+    int i;
+    printf("\n%s (Triplet form)\n", title);
+    printf("  Row  Col  Value\n");
+    printf("%5d%5d%7d   <- rows, cols, non-zeros\n", t[0].row, t[0].col, t[0].val);
+    for (i = 1; i <= t[0].val; i++)
+        printf("%5d%5d%7d\n", t[i].row, t[i].col, t[i].val);
+}
+ 
+void displayMatrix(Term t[], const char *title)
+{
+    int i, j, k = 1;
+    printf("%s (Matrix form)\n", title);
+    for (i = 0; i < t[0].row; i++) {
+        for (j = 0; j < t[0].col; j++) {
+            if (k <= t[0].val && t[k].row == i && t[k].col == j)
+                printf("%5d", t[k++].val);
+            else
+                printf("%5d", 0);
+        }
+        printf("\n");
+    }
+}
+ 
+/* returns 1 on success, 0 if sizes differ */
+int addSparse(Term a[], Term b[], Term c[])
+{
+    int i = 1, j = 1, k = 1, sum;
+    if (a[0].row != b[0].row || a[0].col != b[0].col) return 0;
+    c[0].row = a[0].row; c[0].col = a[0].col;
+    while (i <= a[0].val && j <= b[0].val) {
+        int pa = a[i].row * a[0].col + a[i].col;   /* linear position */
+        int pb = b[j].row * b[0].col + b[j].col;
+        if (pa < pb)      c[k++] = a[i++];
+        else if (pa > pb) c[k++] = b[j++];
+        else {
+            sum = a[i].val + b[j].val;
+            if (sum != 0) {                         /* drop cancelled terms */
+                c[k] = a[i]; c[k].val = sum; k++;
+            }
+            i++; j++;
+        }
+    }
+    while (i <= a[0].val) c[k++] = a[i++];
+    while (j <= b[0].val) c[k++] = b[j++];
+    c[0].val = k - 1;
+    return 1;
+}
+ 
+/* Fast transpose: O(cols + terms) */
+void fastTranspose(Term a[], Term b[])
+{
+    int rowTerms[MAX] = {0}, startPos[MAX];
+    int i, j, numCols = a[0].col, numTerms = a[0].val;
+    b[0].row = numCols; b[0].col = a[0].row; b[0].val = numTerms;
+    if (numTerms == 0) return;
+    for (i = 1; i <= numTerms; i++) rowTerms[a[i].col]++;
+    startPos[0] = 1;
+    for (i = 1; i < numCols; i++) startPos[i] = startPos[i - 1] + rowTerms[i - 1];
+    for (i = 1; i <= numTerms; i++) {
+        j = startPos[a[i].col]++;
+        b[j].row = a[i].col; b[j].col = a[i].row; b[j].val = a[i].val;
+    }
+}
+ 
+int main(void)
+{
+    Term A[MAX], B[MAX], C[MAX], TA[MAX], TB[MAX];
+    printf("SPARSE MATRIX OPERATIONS (Triplet Representation)\n");
+    readSparse(A, 'A');
+    readSparse(B, 'B');
+ 
+    displayTriplet(A, "Matrix A"); displayMatrix(A, "Matrix A");
+    displayTriplet(B, "Matrix B"); displayMatrix(B, "Matrix B");
+ 
+    printf("\n===== ADDITION A + B =====");
+    if (addSparse(A, B, C)) {
+        displayTriplet(C, "Sum A+B");
+        displayMatrix(C, "Sum A+B");
+    } else {
+        printf("\nAddition not possible: A is %dx%d but B is %dx%d.\n",
+               A[0].row, A[0].col, B[0].row, B[0].col);
+    }
+ 
+    printf("\n===== TRANSPOSE =====");
+    fastTranspose(A, TA); displayTriplet(TA, "Transpose of A"); displayMatrix(TA, "Transpose of A");
+    fastTranspose(B, TB); displayTriplet(TB, "Transpose of B"); displayMatrix(TB, "Transpose of B");
+    return 0;
+}
